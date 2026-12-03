@@ -65,36 +65,46 @@ Success means finding the smallest number of examples per intent at which Modern
 #### Repository structure
 
 ```
-├── data/               # dataset copies, split manifests, subset ID files (large files on Drive)
-│   ├── preview/ 
-|   │   ├── test_preview.csv        
-│   |   ├── train_preview.csv              
-│   ├── raw/     # Downloaded Banking77 files (train, test, label names)
-|   │   ├── label_names.json        
-│   |   ├── test.parquet
-|   │   ├── train.parquet            
-│   ├── splits/          # Validation set, training subsets and manifest
+├── data/
+│   ├── preview/                      # Readable CSV previews of train and test
+│   ├── raw/                          # Downloaded Banking77 files (train, test, label names)
+│   └── splits/                       # Validation set, training subsets and manifest
 ├── scripts/
-│   ├── download_data.py           # Downloads the dataset
-│   ├── evaluation.py              # Checks and scores prediction files
-│   ├── baselines.py               # Majority-class and TF-IDF + logistic regression
-│   └── diagnostics.py             # Loss plots
-|   └── predictions.py    # write_predictions + match_intent (used by every model)
-│   ├── train_encoder.py      # ModernBERT fine-tuning
-│   ├── train_decoder.py      # Qwen SFT fine-tuning
-│   ├── zero_shot.py          # Qwen zero-shot prompting
-├── notebooks/          # Colab notebooks and EDA
-│   ├── eda.ipynb               # Exploratory data analysis
-│   ├── make_splits.ipynb       # Creates the validation set and training subsets
-│   ├── baselines.ipynb         # Runs and shows the baselines
-│   └── results.ipynb           # Shows the results of every model
-├── results/            # prediction CSVs, summary tables, plots
-│   ├── PREDICTION_FORMAT.md       # The format every prediction file must follow
-│   ├── *_val.csv, *_test.csv      # One prediction file per run and split
-│   └── diagnostics/               # Loss files that are not predictions
-├── reports/figures/               # Saved plots
+│   ├── download_data.py              # Downloads the dataset
+│   ├── evaluation.py                 # Checks and scores prediction files
+│   ├── predictions.py                # write_predictions + match_intent (used by every model)
+│   ├── baselines.py                  # Majority-class and TF-IDF + logistic regression
+│   ├── train_modernbert.py           # ModernBERT fine-tuning
+│   └── diagnostics.py                # Loss and training-curve plots
+├── notebooks/
+│   ├── eda.ipynb                     # Exploratory data analysis
+│   ├── data_splits.ipynb             # Creates the validation set and training subsets
+│   ├── evaluation.ipynb              # Original evaluation notebook (logic now in scripts/evaluation.py)
+│   ├── baselines.ipynb               # Runs and shows the baselines
+│   ├── modernbert.ipynb              # Runs ModernBERT training on Colab
+│   ├── Final_Decoder_Finetune.ipynb  # Qwen SFT training and scoring (qwen_sft)
+│   ├── qwen_finetune.ipynb           # First Qwen SFT pass, superseded (qwen_sftv1, archived)
+│   ├── qwen_analysis.ipynb           # Qwen SFT validation vs test accuracy by budget
+│   ├── qwen_decoder.ipynb            # Early Qwen setup notebook (not used for results)
+│   ├── frontier.ipynb                # Frontier-model (Claude Opus 5.5) zero-shot control
+│   ├── error_analysis.ipynb          # Error analysis: Qwen SFT vs ModernBERT
+│   └── results.ipynb                 # Shows the results of every model
+├── qwen_decoder.ipynb                # Qwen zero-shot run (qwen_zeroshot)
+├── frontier_backup/                  # Cached frontier-model responses and run settings
+├── results/
+│   ├── PREDICTION_FORMAT.md          # The format every prediction file must follow
+│   ├── *_val.csv, *_test.csv         # One prediction file per run and split
+│   ├── archive/                      # First Qwen SFT pass (qwen_sftv1), not scored
+│   ├── pilot/                        # ModernBERT learning-rate pilot runs
+│   ├── training_logs/                # ModernBERT training logs and configs per run
+│   └── diagnostics/                  # Loss files that are not predictions
+├── reports/
+│   ├── figures/                      # Saved plots and results tables
+│   ├── summary_test.csv              # Test scores per model and budget (mean and spread over seeds)
+│   └── always_wrong_full_for_review.csv  # Test messages both models miss in every seed, for manual review
+├── LICENSE
 ├── requirements.txt
-└── .gitignore
+├── .gitignore
 └── README.md
 ```
 
@@ -129,7 +139,7 @@ Success means finding the smallest number of examples per intent at which Modern
   - Train/test overlap and label conflicts.
   - Word frequencies and the share of unseen words.
   - Which intents share vocabulary.
-- **`make_splits.ipynb`** builds every training set the experiments use.
+- **`data_splits.ipynb`** builds every training set the experiments use.
   - A validation set of 5 examples per intent (385 in total).
   - A training pool of the remaining 9,618 examples.
   - Balanced subsets with 1, 3, 5, 10, 20 and 30 examples per intent, for seeds 0, 1 and 2. They are nested within each seed.
@@ -137,12 +147,17 @@ Success means finding the smallest number of examples per intent at which Modern
   - Sanity checks that reload the saved files and verify counts, overlap and nesting.
 - **`evaluation.ipynb`** is the original evaluation notebook. Its logic now lives in `scripts/evaluation.py`.
 - **`baselines.ipynb`** is a wrapper around `baselines.py`. It runs both baselines and shows validation and test scores, the learning curve and the loss-vs-size plot.
+- **`qwen_decoder.ipynb`** (repo root) runs Qwen zero-shot on validation and test with the 77 intent names in the prompt. It writes the `qwen_zeroshot` prediction files.
+- **`Final_Decoder_Finetune.ipynb`** fine-tunes Qwen (full SFT, no LoRA) on every budget and seed, with the same prompt as zero-shot and the loss on the intent name only. Each trained model is scored on validation and test, and writes the `qwen_sft` prediction files. It includes the learning-rate pilot at k10.
+- **`qwen_finetune.ipynb`** is the first Qwen SFT pass, trained without the intent list in the prompt. It was replaced by `Final_Decoder_Finetune.ipynb`; its predictions are kept as `qwen_sftv1` in `results/archive/`.
+- **`qwen_analysis.ipynb`** compares Qwen SFT validation and test accuracy by budget.
+- **`error_analysis.ipynb`** compares the mistakes of Qwen SFT and ModernBERT (min300) at 5 examples per intent and the full pool: weakest intents (TP/FP/FN/F1), most confused pairs, decoder answers that are not an intent (including the frontier model), similarity of mistaken intent names, and test messages both models miss in every seed.
 - **`results.ipynb`** only displays results. It scores every prediction file in `results/` and shows the summary table, a check of which runs exist, learning curves, error analysis of one run, and validation scores.
 
 ### Data and results
 
 - **`data/raw/`** holds the downloaded files. Nothing here is edited.
-- **`data/splits/`** holds the files made by `make_splits.ipynb`:
+- **`data/splits/`** holds the files made by `data_splits.ipynb`:
   - `val.parquet` and `full_train.parquet` (the training pool)
   - `train_k{k}_seed{s}.parquet` (balanced subsets)
   - `train_p50_seed{s}.parquet` (proportional subset)
@@ -151,6 +166,8 @@ Success means finding the smallest number of examples per intent at which Modern
 - **`results/PREDICTION_FORMAT.md`** defines the prediction files: file name, columns, allowed values and rules.
 - **`results/*_val.csv` and `*_test.csv`** are the prediction files, one per model, budget, seed and split, named `{model}_{budget}_seed{seed}_{split}.csv`.
 - **`results/diagnostics/`** holds files that are not predictions, such as `tfidf_lr_loss_by_budget.csv`. It is kept separate so the scorer does not read them.
+- **`results/archive/`** holds the first Qwen SFT pass (`qwen_sftv1`). The scorer does not read subfolders, so these files are not in any table.
+- **`reports/always_wrong_full_for_review.csv`** lists the 75 test messages both models get wrong in every seed at the full pool, with an empty `judgment` column for manual review.
 - **`reports/figures/`** holds the saved plots.
 
 ### Other
@@ -165,7 +182,7 @@ Success means finding the smallest number of examples per intent at which Modern
 pip install -r requirements.txt
 python scripts/download_data.py
 
-# Run notebooks/eda.ipynb (optional), then notebooks/make_splits.ipynb
+# Run notebooks/eda.ipynb (optional), then notebooks/data_splits.ipynb
 
 # Run the baselines (or run notebooks/baselines.ipynb, which does the same)
 python scripts/baselines.py
