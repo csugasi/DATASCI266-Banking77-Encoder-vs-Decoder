@@ -245,7 +245,7 @@ python scripts/baselines.py
 The ModernBERT, Qwen and frontier-model runs were trained from Colab and write prediction files through `scripts/predictions.py`. The run order is:
 
 1. `notebooks/modernbert.ipynb` (learning-rate pilot, then all budgets and seeds)
-2. `qwen_decoder.ipynb` (zero-shot), then `notebooks/Final_Decoder_Finetune.ipynb` (fine-tuning)
+2. `notebooks/qwen_decoder.ipynb` (zero-shot), then `notebooks/Final_Decoder_Finetune.ipynb` (fine-tuning)
 3. `notebooks/frontier.ipynb`
 4. `notebooks/results.ipynb`, then `notebooks/error_analysis.ipynb`
 
